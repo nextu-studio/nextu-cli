@@ -1,0 +1,49 @@
+{
+  "name": "nextu-cli",
+  "version": "0.1.2",
+  "description": "Next U CLI —— 用終端機/腳本驅動 Next U 廣告製作精靈：建案、匯入商品網址、上傳本機圖、取生成提示、回存。薄殼打既有 /api/mcp/* 端點；零執行期相依。",
+  "type": "module",
+  "bin": {
+    "nextu": "dist/index.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "nextu",
+    "mcp",
+    "cli",
+    "ai",
+    "marketing"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.10"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nextu-studio/nextu-cli.git"
+  },
+  "homepage": "https://nextu.studio",
+  "bugs": {
+    "url": "https://github.com/nextu-studio/nextu-cli/issues"
+  }
+}

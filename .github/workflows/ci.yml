@@ -1,0 +1,47 @@
+name: CI
+
+# 這支 CLI 會被發佈到 npm，使用者裝到的就是這份 lockfile 決議出來的組態——所以 CI 就用
+# 它自己的 lockfile 跑它自己的 toolchain，驗的正是會被發佈出去的那一份。
+#
+# 它守的是 `isTokenHostAllowed`（存取 token 只送可信主機）：`src/config.test.ts` 是那道
+# 守門唯一的自動化證明，沒有這個 workflow 就等於沒人在跑它。
+
+on:
+  # 只指定 branches、不指定 tags → 推 tag 時本 workflow 不觸發（GitHub 的預設行為），
+  # 發版 tag 交給 npm-publish.yml（它自己會跑 typecheck + test），不重複跑。
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      # 鎖 major 版本標籤（v7 會自動追蹤 v7.x）。v4 以下 target Node 20，會被 runner
+      # 強制跑在 Node 24 上並每次留下 deprecation annotation——CI 自己帶著永久警告，
+      # 會稀釋「紅燈/黃燈代表有事」的訊號。
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # build 也進閘：`prepublishOnly` 會跑 build，發佈當下才發現壞掉太晚。
+      - name: Build
+        run: npm run build

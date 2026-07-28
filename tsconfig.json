@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "outDir": "dist",
+    "rootDir": "src",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "declaration": false,
+    "sourceMap": false,
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts"],
+  // ⚠️ 測試檔**刻意留在 include 內**：本檔是 `npm run typecheck`（CI 會跑）用的，
+  //    測試檔的型別錯誤必須被抓到。vitest 是 esbuild transpile-only（不做型別檢查）
+  //    → 這裡是測試檔唯一的型檢查閘，排掉就沒人管了。
+  //    「不要把 *.test.ts 編進 dist」由 tsconfig.build.json 負責（`npm run build` 用那支）。
+  "exclude": ["node_modules", "dist"]
+}

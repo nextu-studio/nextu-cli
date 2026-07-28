@@ -1,0 +1,9 @@
+{
+  // 建置專用：與 tsconfig.json 唯一的差別是「不要把測試檔編進 dist」。
+  //
+  // 為何拆兩支：型別檢查必須涵蓋 *.test.ts（vitest 走 esbuild transpile-only 不做型別檢查，
+  // 故 tsconfig.json 是測試檔唯一的型檢查閘）；但發佈到 npm 的
+  // dist/ 不該含測試檔。兩個需求相反，故 typecheck 用 tsconfig.json、build 用本檔。
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "dist", "src/**/*.test.ts"]
+}
