@@ -255,7 +255,9 @@ const cmdHealth: Handler = async (_pos, _flags, rc) => {
   const d = res.data ?? {};
   const lines = [
     res.ok ? "✅ 服務正常" : `⚠️ 服務回應異常（HTTP ${res.status}）`,
-    `• 後端：${d.backend ? "已設定" : "未設定"}`,
+    // `backend` 的語意已從「env 有沒有填」改成「後端實際連不連得通」（真探測）。
+    // 舊字串「已設定／未設定」會把一次停機說成設定錯誤——那是使用者最不需要的誤導。
+    `• 後端連線：${d.backend ? "正常" : "連不上"}`,
     d.fx ? `• 匯率：${d.fx.fresh ? "新鮮" : "已過期"}（${d.fx.source}）` : "• 匯率：無法取得",
     d.time ? `• 伺服器時間：${d.time}` : "",
   ].filter(Boolean);
@@ -452,7 +454,9 @@ const cmdPrepare: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id, step] = positionals;
   if (!id || !step) {
-    return { text: "用法：nextu prepare <專案id> <s6_copy|s7_script|s8_product_prompt|s12_scene_photo> [--language zh-TW|en] [--concept <概念>] [--save-images <資料夾>]", exitCode: 1 };
+    // 四語與伺服器的 GenLang 同一組（zh-TW / en / ja / ko）。此處刻意不做白名單驗證——
+    // 語言集合的權威在伺服器，CLI 若自帶一份就會在伺服器加語言時變成過期的閘。
+    return { text: "用法：nextu prepare <專案id> <s6_copy|s7_script|s8_product_prompt|s12_scene_photo> [--language zh-TW|en|ja|ko] [--concept <概念>] [--save-images <資料夾>]", exitCode: 1 };
   }
   const language = strFlag(flags, "language", "lang");
   const concept = strFlag(flags, "concept");
