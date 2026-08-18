@@ -363,7 +363,7 @@ const cmdSetInputs: Handler = async (positionals, flags, rc) => {
 const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id] = positionals;
-  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|seedance] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto]", exitCode: 1 };
+  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto]", exitCode: 1 };
   const settings: Record<string, unknown> = {};
   const vm = strFlag(flags, "video-model");
   if (vm) settings.videoModel = vm;
