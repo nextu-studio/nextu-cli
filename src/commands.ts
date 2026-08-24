@@ -2,6 +2,7 @@
  * 指令處理器 —— 每個對應一個既有 `/api/mcp/*`（或公開 /api/health）端點。薄殼、無商業邏輯。
  * 與 stdio MCP server 的差異：CLI **保留** `attach`（讀本機硬碟上傳）——本機圖進場天生是 CLI 的活。
  */
+import { readFileSync } from "node:fs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { apiGet, apiPost, apiPatch, type ApiOptions, type ApiResult } from "./http.js";
@@ -375,7 +376,7 @@ const cmdSetInputs: Handler = async (positionals, flags, rc) => {
 const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id] = positionals;
-  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto] [--music-provider suno|minimax]", exitCode: 1 };
+  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto] [--music-provider suno|minimax] [--captions-file <檔>] [--subtitles|--no-subtitles]", exitCode: 1 };
   const settings: Record<string, unknown> = {};
   const vm = strFlag(flags, "video-model");
   if (vm) settings.videoModel = vm;
@@ -399,6 +400,24 @@ const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   // 權威是伺服器（mapSettings），這裡擋只會多一份會走鐘的清單（見 0.1.4 的註）。
   const mp = strFlag(flags, "music-provider");
   if (mp) settings.musicProvider = mp;
+  // 字幕：一行一幕，行序＝場景序；空行＝該幕不上字幕但**仍佔時間軸**。
+  // 形象片／無對白專案沒有台詞可抽 → 這裡就是唯一的字幕來源。
+  // ⚙️ 刷檔而不是直接帶文字：繁中字幕常含標點與空白，經 shell 引號極易被吃掉。
+  const capFile = strFlag(flags, "captions-file");
+  if (capFile) {
+    let raw: string;
+    try {
+      raw = readFileSync(capFile, "utf8");
+    } catch {
+      return { text: `讀不到字幕檔：${capFile}`, exitCode: 1 };
+    }
+    const lines = raw.split("\n").map((l) => (l.endsWith("\r") ? l.slice(0, -1) : l));
+    while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop(); // 只去尾端空行
+    settings.sceneSubtitles = lines;
+    settings.subtitleEnabled = true; // 供了字幕卻靜默不燒，是最難查的失敗形式。
+  }
+  const subs = boolFlag(flags, "subtitles");
+  if (subs !== undefined) settings.subtitleEnabled = subs;
   if (Object.keys(settings).length === 0) return { text: "沒有可更新的欄位。", exitCode: 1 };
   const res = await apiPatch<{ updated?: string[] }>(`/api/mcp/projects/${encodeURIComponent(id)}`, opts(rc), { settings });
   if (!res.ok) return { text: formatError(res), exitCode: 1, json: res.data };
