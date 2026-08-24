@@ -72,12 +72,24 @@ function fmtTime(ms: number): string {
   }
 }
 
+/**
+ * 摘要 data 的單一頂層鍵。
+ *
+ * 短純量（boolean / number / ≤40 字的字串）**直接印值**——設定類欄位（videoModel、musicProvider、
+ * imageResolution…）全都落在這個範圍。只印型別等於讀不回來，agent 只能靠 plan_pipeline 的價格
+ * 反推自己設了什麼，那既繞路又容易猜錯。長字串與陣列/物件仍只報規模，維持本函式的原意：
+ * 不把整包 data 灌進上下文。
+ *
+ * ⚠️ 這不是安全邊界：GET /api/mcp/projects/{id} 本來就整包回傳 data，越權由該端點的
+ * user_id 綁定擋下。此處只負責可讀性，不承擔保密職責。
+ */
 function describeVal(v: unknown): string {
   if (v === null) return "null";
   if (v === undefined) return "undefined";
   if (Array.isArray(v)) return `array(${v.length})`;
   if (typeof v === "object") return `object(${Object.keys(v as object).length} keys)`;
-  if (typeof v === "string") return `string(len ${v.length})`;
+  if (typeof v === "boolean" || typeof v === "number") return String(v);
+  if (typeof v === "string") return v.length <= 40 ? JSON.stringify(v) : `string(len ${v.length})`;
   return String(typeof v);
 }
 
@@ -363,7 +375,7 @@ const cmdSetInputs: Handler = async (positionals, flags, rc) => {
 const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id] = positionals;
-  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto]", exitCode: 1 };
+  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto] [--music-provider suno|minimax]", exitCode: 1 };
   const settings: Record<string, unknown> = {};
   const vm = strFlag(flags, "video-model");
   if (vm) settings.videoModel = vm;
@@ -383,6 +395,10 @@ const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   if (dur !== undefined) settings.videoDurationSec = dur; // 可為 null 清除
   const mode = strFlag(flags, "mode");
   if (mode) settings.workflowMode = mode;
+  // 配樂供應商：suno 20 點/首、minimax 50 點/首。合法值不在 CLI 白名單裡擋——
+  // 權威是伺服器（mapSettings），這裡擋只會多一份會走鐘的清單（見 0.1.4 的註）。
+  const mp = strFlag(flags, "music-provider");
+  if (mp) settings.musicProvider = mp;
   if (Object.keys(settings).length === 0) return { text: "沒有可更新的欄位。", exitCode: 1 };
   const res = await apiPatch<{ updated?: string[] }>(`/api/mcp/projects/${encodeURIComponent(id)}`, opts(rc), { settings });
   if (!res.ok) return { text: formatError(res), exitCode: 1, json: res.data };
