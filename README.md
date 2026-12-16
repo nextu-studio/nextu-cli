@@ -78,6 +78,36 @@ echo '<你生成的 JSON>' | nextu save <id> s6_copy --stdin     # 回存（也�
 
 `prepare`/`save` 是「文字生成反轉」：伺服器**不呼叫付費 LLM、不扣點**，算力由你自己的模型出。`prepare` 印出提示與回存合約；vision 步驟可加 `--save-images <資料夾>` 把商品/代言人參考圖存出來看。
 
+## 調整 S21 影片時間軸
+
+使用 0.2.0 以上的 CLI，並確認站台支援 S21 剪輯。先執行 `nextu timeline <id> --json` 取得目前的片段與 `expectedUpdatedAt`。這個指令只輸出時間軸摘要。
+
+例如，專案有兩段影片，原本第二段的素材至少四秒。要把它移到第一段、截取原片 0.5 至 4 秒、以 1.25 倍播放，並調整字幕與配樂，將下列內容存成 UTF-8 的 `timeline.json`。請把範例版本值換成剛讀到的整數。
+
+```json
+{
+  "expectedUpdatedAt": 1797420000000,
+  "order": [1, 0],
+  "clips": [
+    { "position": 1, "trimStart": 0.5, "trimEnd": 4, "speed": 1.25, "subtitleTrim": { "start": 0.2, "end": 2.4 } }
+  ],
+  "bgmTrim": { "start": 0.5 },
+  "bgmVolumeDb": -12,
+  "bgmFadeIn": 0.5,
+  "bgmFadeOut": 1
+}
+```
+
+```bash
+nextu derive <id> s21_edit --timeline '@timeline.json' --json
+```
+
+- 也可用 `--timeline` 直接傳入 JSON 物件字串。省略這個選項會保留原有的自動設定流程。
+- `order` 列出所有原位置各一次，`clips[].position` 也以重排前的位置為準，從 0 起算。同一場景出現多次時可分別調整。
+- 影片裁切使用原片秒數。字幕以該片段變速後的秒數計算，配樂以成品時間軸的秒數計算。省略 `end` 會跟隨結尾，`null` 可解除字幕或配樂裁切。
+- 只需傳入要改的欄位。伺服器會檢查可用範圍。成功時從回應的 `timeline` 核對新順序、時長和新版號。遇到 409 請重讀，再依最新位置調整，不要自動重送。
+- 核對後要輸出母片，再執行 `nextu compose <id>` 及 `nextu get-compose <id> <jobId>`。
+
 ## 指令一覽
 
 | 指令 | 說明 |
@@ -93,12 +123,15 @@ echo '<你生成的 JSON>' | nextu save <id> s6_copy --stdin     # 回存（也�
 | `attach <id> <path> --role product\|kol\|logo` | ★ 上傳本機圖片 |
 | `prepare <id> <s6_copy\|s8_product_prompt>` | 取生成提示 `[--language] [--concept] [--save-images]` |
 | `save <id> <step> <result\|--file\|--stdin>` | 回存生成結果 |
+| `timeline <id>` | 讀取 S21 時間軸與目前版本 |
+| `derive <id> s21_edit [--timeline <JSON或@檔案>]` | 設定分鏡、影片、字幕和配樂 |
+| `compose <id>` / `get-compose <id> <jobId>` | 開始合成及查詢結果 |
 
 全域：`--url`、`--token`、`--json`（原始 JSON 輸出，供腳本/agent 解析）、`-h/--help`、`--version`。
 
 ## 給 agent / Skills
 
-每個指令都支援 `--json` 輸出原始 API 回應，便於 Skill 解析。搭配 `prepare`（取提示）→ agent 用自己的模型生成 → `save --stdin`（回存），即可把 Next U 產線包成跨 agent 的技能。
+指令支援 `--json` 輸出結構化資料，便於 Skill 解析。搭配 `prepare`（取提示）→ agent 用自己的模型生成 → `save --stdin`（回存），即可把 Next U 產線包成跨 agent 的技能。
 
 ## 發佈（npm）
 
