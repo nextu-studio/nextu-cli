@@ -572,14 +572,93 @@ const cmdSave: Handler = async (positionals, flags, rc) => {
 
 // ── 確定性衍生（非生成）：從腳本算出後續步驟欄位 ────────────────────────────────
 
+// S21 的讀取只顯示剪輯摘要，避免把整個專案和素材網址輸出給代理。
+type Timeline = { expectedUpdatedAt: number; clips: unknown[] };
+
+function isTimeline(value: unknown): value is Timeline {
+  const snapshot = value as Partial<Timeline> | null;
+  return Number.isSafeInteger(snapshot?.expectedUpdatedAt) && Array.isArray(snapshot?.clips);
+}
+
+function timelineError(error: string): CmdResult {
+  return { text: `❌ ${error}`, exitCode: 1, json: { error } };
+}
+
+async function readTimeline(id: string, rc: ResolvedConfig): Promise<CmdResult> {
+  const res = await apiGet<{ project?: { timeline?: unknown } }>(
+    `/api/mcp/projects/${encodeURIComponent(id)}`,
+    opts(rc),
+  );
+  if (!res.ok) return { text: formatError(res), exitCode: 1, json: res.data };
+  const timeline = res.data?.project?.timeline;
+  if (timeline === null) return timelineError("專案尚無時間軸。請先完成影片分鏡。");
+  if (!isTimeline(timeline)) return timelineError("伺服器未回傳有效的 S21 時間軸，請確認站台已更新。");
+  return { text: JSON.stringify(timeline, null, 2), exitCode: 0, json: timeline };
+}
+
+const cmdTimeline: Handler = async (positionals, _flags, rc) => {
+  if (!rc.token) return noToken();
+  if (positionals.length !== 1 || !positionals[0]) return timelineError("用法：nextu timeline <專案id> [--json]");
+  return readTimeline(positionals[0], rc);
+};
+
+const TIMELINE_CONFLICT = "時間軸版本已變更（409）。請重新執行 nextu timeline，核對位置後再編輯。";
+
+async function editTimeline(id: string, value: string | boolean, rc: ResolvedConfig): Promise<CmdResult> {
+  if (typeof value !== "string" || !value.trim()) return timelineError("--timeline 需要 JSON 物件或 @檔案路徑。");
+  let raw = value;
+  if (value.startsWith("@")) {
+    try {
+      raw = await readFile(value.slice(1), "utf8");
+    } catch {
+      return timelineError("無法讀取 --timeline 指定的檔案。");
+    }
+  }
+  let timeline: unknown;
+  try {
+    timeline = JSON.parse(raw.replace(/^\uFEFF/, ""));
+  } catch {
+    return timelineError("--timeline 的內容必須是有效的 JSON。");
+  }
+  if (!timeline || typeof timeline !== "object" || Array.isArray(timeline) ||
+      !("expectedUpdatedAt" in timeline) || !Number.isSafeInteger(timeline.expectedUpdatedAt)) {
+    return timelineError("請傳入含 expectedUpdatedAt 的 JSON 物件，版本值由 nextu timeline 取得。");
+  }
+
+  // 舊版 derive 會忽略多餘欄位而寫入預設值。先確認站台支援時間軸，最後由伺服器做版本檢查。
+  const current = await readTimeline(id, rc);
+  if (current.exitCode !== 0) return current;
+  if (!isTimeline(current.json) || current.json.expectedUpdatedAt !== timeline.expectedUpdatedAt) {
+    return timelineError(TIMELINE_CONFLICT);
+  }
+  const res = await apiPost<{ timeline?: unknown }>(
+    `/api/mcp/projects/${encodeURIComponent(id)}/derive`,
+    opts(rc),
+    { step: "s21_edit", timeline },
+  );
+  if (res.status === 409) return timelineError(TIMELINE_CONFLICT);
+  if (!res.ok) return { text: formatError(res), exitCode: 1, json: res.data };
+  const updated = res.data?.timeline;
+  if (!isTimeline(updated) || updated.expectedUpdatedAt <= current.json.expectedUpdatedAt) {
+    return timelineError("無法確認修改結果。請重新執行 nextu timeline 核對，避免重複套用。");
+  }
+  return { text: JSON.stringify(updated, null, 2), exitCode: 0, json: res.data };
+};
+
 const cmdDerive: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id, step] = positionals;
   if (!id || !step) {
     return {
-      text: "用法：nextu derive <專案id> <s14_starting_frames|s16_video_prompts|s18_music|s10_person_photo|s11a_outfit|s21_edit> [--bg <背景>] [--angles 微笑,開心] [--accessories|--no-accessories]（確定性衍生，不需生成）",
+      text: "用法：nextu derive <專案id> <s14_starting_frames|s16_video_prompts|s18_music|s10_person_photo|s11a_outfit|s21_edit> [--bg <背景>] [--angles 微笑,開心] [--accessories|--no-accessories] [--timeline <JSON|@檔案>]（確定性衍生，不需生成）",
       exitCode: 1,
     };
+  }
+  if (flags.timeline !== undefined) {
+    if (step !== "s21_edit" || positionals.length !== 2) {
+      return timelineError("--timeline 僅適用於 nextu derive <專案id> s21_edit。");
+    }
+    return editTimeline(id, flags.timeline, rc);
   }
   const body: Record<string, unknown> = { step };
   // s10：--bg 背景、--angles 逗號分隔表情（"" ＝無表情）。s11a：--accessories / --no-accessories。
@@ -795,7 +874,8 @@ export const COMMANDS: Record<string, { run: Handler; summary: string }> = {
   attach: { run: cmdAttach, summary: "★上傳本機圖：nextu attach <id> <路徑> --role product|kol|logo" },
   prepare: { run: cmdPrepare, summary: "取生成提示：nextu prepare <id> <s6_copy|s7_script|s8_product_prompt|s12_scene_photo>" },
   save: { run: cmdSave, summary: "回存生成結果：nextu save <id> <step> <result|--file|--stdin>" },
-  derive: { run: cmdDerive, summary: "確定性衍生後續步驟（不需生成）：nextu derive <id> <s14_starting_frames|s16_video_prompts|s18_music|s10_person_photo|s11a_outfit|s21_edit>" },
+  timeline: { run: cmdTimeline, summary: "讀取 S21 時間軸與版本：nextu timeline <id> [--json]" },
+  derive: { run: cmdDerive, summary: "確定性衍生後續步驟（不需生成）：nextu derive <id> <s14_starting_frames|s16_video_prompts|s18_music|s10_person_photo|s11a_outfit|s21_edit> [--timeline <JSON|@檔案>]" },
   "generate-image": { run: cmdGenerateImage, summary: "★生成影像（付費·扣點）：nextu generate-image <id> <9|11|13|15|112> [--scene N]" },
   "generate-music": { run: cmdGenerateMusic, summary: "★生成配樂（付費·扣點）：nextu generate-music <id>（前提已 derive s18_music）" },
   "generate-video": { run: cmdGenerateVideo, summary: "★生成影片場景（付費·扣點）：nextu generate-video <id> <sceneIndex>（依序 0,1,2…）" },

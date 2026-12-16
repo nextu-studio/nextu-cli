@@ -57,6 +57,11 @@ async function main(): Promise<number> {
     return 2;
   }
 
+  if (flags.timeline !== undefined && command !== "derive") {
+    process.stderr.write("--timeline 僅適用於 nextu derive <專案id> s21_edit。\n");
+    return 2;
+  }
+
   const fileCfg = await readConfigFile();
   const rc = resolveConfig(
     { url: strFlag(flags, "url"), token: strFlag(flags, "token") },
