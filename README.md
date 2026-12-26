@@ -78,6 +78,19 @@ echo '<你生成的 JSON>' | nextu save <id> s6_copy --stdin     # 回存（也�
 
 `prepare`/`save` 是「文字生成反轉」：伺服器**不呼叫付費 LLM、不扣點**，算力由你自己的模型出。`prepare` 印出提示與回存合約；vision 步驟可加 `--save-images <資料夾>` 把商品/代言人參考圖存出來看。
 
+## 用參考圖製作影片（CLI 0.3.0）
+
+先執行 `nextu options --json`。從 `videoModels` 選可用代號，並用 `videoModelOptions` 查該模型的解析度與每秒點數。以下兩種設定擇一，請將 ID 換成專案代號。
+
+```sh
+nextu set-settings ID --video-model happywan --video-res 1080p --direction imagePromo
+nextu set-settings ID --video-model muse2 --video-res 720p --direction imagePromo
+```
+
+HappyWan 支援 720p、1080p，提示詞依序寫 `Image1`、`Image2`。Muse Video 2.0 僅支援 720p，依序寫 `@Image1`、`@Image2`。兩者各幕使用 1–9 張參考圖，按實際圖片順序編號，不用 S14／S15 起始幀。
+
+切換模型後重新執行 `nextu prepare ID s7_script`，依回傳格式重寫腳本並以 `nextu save ID s7_script --file script.json` 儲存。再執行 `nextu derive ID s16_video_prompts` 及 `nextu plan ID`。檢查參考圖、估價和餘額，處理警告並取得扣點同意後，才從場景 0 依序生成。
+
 ## 調整 S21 影片時間軸
 
 使用 0.2.0 以上的 CLI，並確認站台支援 S21 剪輯。先執行 `nextu timeline <id> --json` 取得目前的片段與 `expectedUpdatedAt`。這個指令只輸出時間軸摘要。

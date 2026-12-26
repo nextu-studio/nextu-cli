@@ -376,10 +376,14 @@ const cmdSetInputs: Handler = async (positionals, flags, rc) => {
 const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   if (!rc.token) return noToken();
   const [id] = positionals;
-  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 1080p] [--duration N|null] [--mode manual|auto] [--music-provider suno|minimax] [--captions-file <檔>] [--subtitles|--no-subtitles]", exitCode: 1 };
+  if (!id) return { text: "用法：nextu set-settings <專案id> [--video-model grok|grok15|seedance|seedance25|happywan|muse2] [--direction oneShot|imagePromo|unboxing] [--unboxing-person|--no-unboxing-person] [--image-ar 1:1] [--video-ar 9:16] [--image-res 2K] [--video-res 720p|1080p]（Muse Video 2.0 僅 720p） [--duration N|null] [--mode manual|auto] [--music-provider suno|minimax] [--captions-file <檔>] [--subtitles|--no-subtitles]", exitCode: 1 };
   const settings: Record<string, unknown> = {};
   const vm = strFlag(flags, "video-model");
   if (vm) settings.videoModel = vm;
+  // 以伺服器的可用模型與解析度規則為準，省略解析度時不覆寫專案的其他設定。
+  if (flags["video-model"] !== undefined && !vm) {
+    return { text: "請在 --video-model 後填入 nextu options 所列的代號，例如 happywan 或 muse2。", exitCode: 1 };
+  }
   const dir = strFlag(flags, "direction");
   if (dir) settings.videoDirectionStyle = dir;
   const up = boolFlag(flags, "unboxing-person");
@@ -391,6 +395,9 @@ const cmdSetSettings: Handler = async (positionals, flags, rc) => {
   const ires = strFlag(flags, "image-res");
   if (ires) settings.imageResolution = ires;
   const vres = strFlag(flags, "video-res");
+  if (flags["video-res"] !== undefined && !vres) {
+    return { text: "請在 --video-res 後填入該模型支援的解析度，詳見 nextu options。", exitCode: 1 };
+  }
   if (vres) settings.videoResolution = vres;
   const dur = numFlag(flags, "duration");
   if (dur !== undefined) settings.videoDurationSec = dur; // 可為 null 清除
@@ -803,12 +810,12 @@ const cmdPlan: Handler = async (positionals, _flags, rc) => {
   const paidLines = (d.steps ?? [])
     .filter((s) => s.paid)
     .map((s) => `  · ${s.step}（${s.tool}）${s.count !== undefined ? ` ×${s.count}` : ""} = ${s.costPoints} 點${s.note ? `（${s.note}）` : ""}`);
-  const freeLines = (d.steps ?? []).filter((s) => !s.paid).map((s) => s.step);
+  const freeLines = (d.steps ?? []).filter((s) => !s.paid).map((s) => s.step === "S14/S15" ? s.tool : s.step);
   const text = [
     `📋 一條龍計劃（${d.outputFunction ?? "?"}${d.sceneCount != null ? ` · ${d.sceneCount} 分鏡` : ""}）`,
     paidLines.length ? `付費步驟：\n${paidLines.join("\n")}` : "（無付費步驟）",
     `免費：${freeLines.join("、") || "—"}`,
-    `預估總花費：${d.totalCostPoints ?? "?"} 點｜餘額：${d.balance ?? "?"} 點｜${d.sufficient ? "足夠 ✅" : "不足 ⚠️（請先購買點數）"}`,
+    `預估總花費：${d.totalCostPoints ?? "?"} 點｜餘額：${d.balance ?? "?"} 點｜${d.warnings?.length ? "請先處理警告並重新估價" : d.sufficient ? "足夠 ✅" : "不足 ⚠️（請先購買點數）"}`,
     ...(d.warnings && d.warnings.length ? [`⚠️ ${d.warnings.join("；")}`] : []),
   ].join("\n");
   return { text, exitCode: 0, json: d };
@@ -866,10 +873,10 @@ export const COMMANDS: Record<string, { run: Handler; summary: string }> = {
   health: { run: cmdHealth, summary: "檢查網站健康（公開，免 token）" },
   projects: { run: cmdProjects, summary: "列出我的專案" },
   project: { run: cmdProject, summary: "讀單一專案：nextu project <id>" },
-  options: { run: cmdOptions, summary: "列出合法選項（類別/模型/概念清單…）" },
+  options: { run: cmdOptions, summary: "列出合法選項、各影片模型的解析度與每秒點數（videoModelOptions）" },
   create: { run: cmdCreate, summary: "建立專案：[--title ...] [--output copy|photo|video]" },
   "set-inputs": { run: cmdSetInputs, summary: "設定 S1–S5 輸入：nextu set-inputs <id> [flags]" },
-  "set-settings": { run: cmdSetSettings, summary: "設定 S55 生成設定：nextu set-settings <id> [flags]" },
+  "set-settings": { run: cmdSetSettings, summary: "設定 S55：nextu set-settings <id> [--video-model happywan|muse2|…] [--video-res 720p|1080p]（可用組合見 options）" },
   extract: { run: cmdExtract, summary: "從商品網址匯入：nextu extract <id> <url>" },
   attach: { run: cmdAttach, summary: "★上傳本機圖：nextu attach <id> <路徑> --role product|kol|logo" },
   prepare: { run: cmdPrepare, summary: "取生成提示：nextu prepare <id> <s6_copy|s7_script|s8_product_prompt|s12_scene_photo>" },
